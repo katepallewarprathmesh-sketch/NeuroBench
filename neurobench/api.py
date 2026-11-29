@@ -52,6 +52,7 @@ __all__ = [
     "energy_profile_registry",
     "metric_registry",
     "auto_adapter",
+    "plot_all",
     "wrap",
     "wrap_model",
     "Adapters",
@@ -77,6 +78,7 @@ from neurobench._core import adapters as Adapters  # noqa: E402
 from neurobench._core import energy as Estimator  # noqa: E402
 from neurobench._core import metrics as Metrics  # noqa: E402
 from neurobench._core import visualization as Visualisation  # noqa: E402
+from neurobench._core.visualization.plots import plot_all  # noqa: E402
 from neurobench._core.adapters.factory import auto_adapter, wrap  # noqa: E402
 
 #: Alias kept so ``neurobench.api.wrap(model)`` works like ``neurobench.adapters.wrap``.

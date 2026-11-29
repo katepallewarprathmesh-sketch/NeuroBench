@@ -98,6 +98,42 @@ included only if the adapter records them.
 
 Per-timestep totals are stored for temporal-activity plots.
 
+### Readout versus activity
+
+Classification and activity measure two different quantities and must not be
+conflated:
+
+| | Quantity | Why |
+| --- | --- | --- |
+| **Accuracy** | class scores | needs sub-threshold evidence, so it must be a continuous value |
+| **Activity** | binary spikes | describes event traffic and drives the energy estimate |
+
+A spike count is integer-valued. Using it as the class score throws away every
+sub-threshold difference the network learned, and back-propagating through it
+gives a gradient that cannot move the loss below what quantisation allows — so
+training stalls at chance while the loss curve still looks healthy. This was a
+real defect in the reference models: `ReferenceSNN.forward` returned accumulated
+counts, and accuracy sat at 0.257 (ten classes) no matter how long it trained.
+
+The convention is therefore:
+
+* **class scores** come from the readout membrane potential,
+* **activity** comes from the recorded spikes,
+* the adapter's `decode` chooses which readout to use.
+
+`SNNExecutionPlan.decode` supports `"rate"` (sum spike frames — the classic
+rate code, suitable for models that genuinely decode by counting), `"last"`
+(final returned tensor), `"sum"`, and `"membrane"` (the final readout layer's
+membrane potential, read from the module via `_MEMBRANE_ATTRS`). Use
+`"membrane"` for any model trained with a membrane readout. The last populated
+membrane attribute wins, because earlier ones are hidden layers whose width is
+not the class count.
+
+Stepwise execution resets membrane state before the first step of every
+inference and runs under `torch.no_grad()`. Without the reset, results depend on
+batch order; without `no_grad`, autograd construction lands inside the timed
+region and inflates the latency measurement.
+
 ## 7. Energy estimation
 
 ```

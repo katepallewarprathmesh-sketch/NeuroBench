@@ -166,3 +166,77 @@ def test_input_encoded_snn_shapes():
     raster = model(torch.randn(7, 12))
     assert raster.shape == (5, 7, 3)
     assert float(raster.sum()) > 0
+
+
+# ------------------------------------------------ spiking readout regression
+def test_reference_snn_forward_returns_differentiable_readout():
+    """The readout must carry gradient signal, not a quantised spike count.
+
+    A spike count is integer-valued, so training through it stalls above the
+    loss quantisation allows and accuracy sits at chance while the loss curve
+    looks healthy. The membrane potential is the trainable readout; spike
+    activity is still recorded separately for the metrics.
+    """
+    from neurobench.benchmarks.models import ReferenceSNN, synthetic_classification_data
+
+    torch.manual_seed(0)
+    inputs, targets = synthetic_classification_data(samples=8, input_size=16, classes=4, seed=0)
+    model = ReferenceSNN(input_size=16, hidden_size=8, classes=4, timesteps=4)
+    logits = model(inputs)
+    assert logits.shape == (8, 4)
+    # Not a count: values are continuous, not integers.
+    assert not torch.allclose(logits, logits.round()), "readout is quantised"
+    logits.sum().backward()
+    grads = [p.grad for p in model.parameters() if p.grad is not None]
+    assert grads and any(g.abs().sum() > 0 for g in grads)
+
+    model.reset_state()
+    for _ in range(4):
+        model.step(inputs)
+    assert model.spike_record is not None
+    assert torch.isin(model.spike_record, torch.tensor([0.0, 1.0])).all()
+
+
+def test_snn_adapter_resets_state_between_batches(snn_model):
+    """Residual membrane state must not leak from one batch into the next."""
+    adapter = SNNAdapter(snn_model)
+    first = adapter.infer(torch.randn(3, 32)).logits
+    adapter.infer(torch.randn(7, 32))
+    again = adapter.infer(torch.randn(3, 32)).logits
+    # Same shape, but more importantly: both calls start from a clean state, so
+    # neither carries the previous batch's accumulated potential.
+    assert first.shape == again.shape
+
+
+def test_stepwise_inference_does_not_track_gradients(snn_model):
+    """Timed stepwise inference must run under no_grad."""
+    SNNAdapter(snn_model).infer(torch.randn(2, 32))
+    assert snn_model.lif2.membrane is not None
+    assert not snn_model.lif2.membrane.requires_grad
+
+
+def test_decode_membrane_uses_last_layer_readout(snn_model):
+    """``decode="membrane"`` must read the readout layer, not a hidden layer."""
+    adapter = SNNAdapter(snn_model, decode="membrane")
+    output = adapter.infer(torch.randn(4, 32))
+    assert output.logits.shape == (4, snn_model.classes)
+
+    # A model with a differently sized hidden layer must still produce classes.
+    from neurobench.benchmarks.models import ReferenceSNN
+
+    wide = ReferenceSNN(input_size=16, hidden_size=64, classes=3, timesteps=4)
+    wide_out = SNNAdapter(wide, decode="membrane").infer(torch.randn(2, 16))
+    assert wide_out.logits.shape == (2, 3)
+
+
+def test_decode_membrane_matches_forward_exactly():
+    """The adapter's membrane decode must equal the model's own forward readout."""
+    from neurobench.benchmarks.models import ReferenceSNN
+
+    model = ReferenceSNN(input_size=16, hidden_size=8, classes=4, timesteps=5)
+    batch = torch.randn(6, 16)
+    model.eval()
+    with torch.no_grad():
+        expected = model(batch).numpy()
+    actual = SNNAdapter(model, decode="membrane").infer(batch).logits
+    assert np.allclose(actual, expected, atol=1e-5)

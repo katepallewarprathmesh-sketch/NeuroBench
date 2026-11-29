@@ -23,7 +23,15 @@ from neurobench._core.exceptions import AdapterError
 #: Keys a spiking module may use to expose accumulated spikes.
 _SPIKE_ATTRS = ("spike_record", "spikes", "recorded_spikes", "spike_trace")
 #: Keys a spiking module may use to expose per-timestep membrane potentials.
-_MEMBRANE_ATTRS = ("membrane_record", "membrane_potential", "potential", "v_mem")
+#: ``membrane`` is the plainest name and the one the reference models use, so it
+#: is checked first.
+_MEMBRANE_ATTRS = (
+    "membrane",
+    "membrane_record",
+    "membrane_potential",
+    "potential",
+    "v_mem",
+)
 
 
 @dataclasses.dataclass
@@ -35,8 +43,16 @@ class SNNExecutionPlan:
     timesteps:
         Number of simulation steps per inference.
     decode:
-        ``"rate"`` (spike count argmax), ``"last"`` (final membrane potential)
-        or ``"sum"`` (accumulated output current argmax).
+        How the per-timestep step outputs become class scores:
+
+        * ``"rate"`` — sum the output spike frames and compare counts
+          (the classic rate code; integer-valued),
+        * ``"last"`` — the final step's returned tensor,
+        * ``"sum"`` — same as ``"rate"`` for spike frames,
+        * ``"membrane"`` — the final membrane potential recorded on the module
+          (see ``_MEMBRANE_ATTRS``). Use this for models trained with a
+          membrane readout: a spike count is integer-valued, so argmax over
+          counts discards the sub-threshold evidence the network learned.
     """
 
     timesteps: int = 25
@@ -132,22 +148,39 @@ class SNNAdapter(ModelAdapter):
         return self._run_monolithic(prepared)
 
     def _run_stepwise(self, prepared: Any) -> InferenceOutput:
-        """Drive a stateful module one timestep at a time."""
+        """Drive a stateful module one timestep at a time.
+
+        The membrane state is reset before the first step: every ``infer`` call
+        must describe one batch from an initial state, otherwise residual
+        potentials leak in from the previous batch and results depend on batch
+        order. Execution runs under ``torch.no_grad()`` when the model is a
+        module, which is what keeps the timed path free of autograd overhead
+        and matches the monolithic path.
+        """
         step = self._step_fn
         membrane_outputs: list[np.ndarray] = []
         spike_frames: list[np.ndarray] = []
 
-        for _ in range(self.plan.timesteps):
-            try:
-                raw = step(prepared)
-            except Exception as exc:  # pragma: no cover - defensive
-                raise AdapterError(f"SNN step execution failed: {exc}") from exc
+        self.reset_state()
+        if is_torch_module(self.model):
+            import torch
 
-            logits, spikes = self._split_step_output(raw)
-            if logits is not None:
-                membrane_outputs.append(logits)
-            if spikes is not None:
-                spike_frames.append(spikes)
+            context = torch.no_grad()
+        else:
+            context = _nullcontext()
+
+        with context:
+            for _ in range(self.plan.timesteps):
+                try:
+                    raw = step(prepared)
+                except Exception as exc:  # pragma: no cover - defensive
+                    raise AdapterError(f"SNN step execution failed: {exc}") from exc
+
+                logits, spikes = self._split_step_output(raw)
+                if logits is not None:
+                    membrane_outputs.append(logits)
+                if spikes is not None:
+                    spike_frames.append(spikes)
 
         if not spike_frames:
             spike_frames = self._collect_recorded_spikes()
@@ -157,7 +190,12 @@ class SNNAdapter(ModelAdapter):
                 "expose a 'step(input)' method or a recording attribute."
             )
 
-        if self.plan.decode == "last" and membrane_outputs:
+        recorded_membrane = (
+            self._collect_membrane() if self.plan.decode == "membrane" else None
+        )
+        if recorded_membrane is not None:
+            logits = recorded_membrane
+        elif self.plan.decode == "last" and membrane_outputs:
             logits = membrane_outputs[-1]
         elif spike_frames and self.plan.decode in {"rate", "sum"}:
             logits = np.sum(np.stack(spike_frames, axis=0), axis=0)
@@ -229,6 +267,30 @@ class SNNAdapter(ModelAdapter):
             # (timesteps, batch, classes) spike raster -> logits from counts.
             return array.sum(axis=0), array
         return array, None
+
+    def _collect_membrane(self) -> np.ndarray | None:
+        """Return the module's final readout membrane potential, if recorded.
+
+        Checks ``_MEMBRANE_ATTRS`` on the module and its immediate submodules,
+        so a network that records per-layer membrane state (the usual layout:
+        ``model.lif2.membrane``) is found without the model having to expose a
+        flattened copy. The last populated attribute wins, because the readout
+        is the final spiking layer.
+        """
+        candidates = [self.model, *list(getattr(self.model, "children", lambda: [])())]
+        found: list[np.ndarray] = []
+        for module in candidates:
+            for attribute in _MEMBRANE_ATTRS:
+                value = getattr(module, attribute, None)
+                array = self._to_array_or_none(value)
+                if array is not None and array.ndim == 2:
+                    found.append(array)
+                    break
+        if not found:
+            return None
+        # The readout is the *last* spiking layer: earlier membrane state (the
+        # hidden layers) has a different width and is not a class score.
+        return found[-1]
 
     def _collect_recorded_spikes(self) -> list[np.ndarray]:
         """Look for spike recording buffers on the wrapped module."""

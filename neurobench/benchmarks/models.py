@@ -113,13 +113,25 @@ class ReferenceSNN(nn.Module):
         return output
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
-        """Accumulate output spikes over ``timesteps`` and return per-class counts."""
+        """Run ``timesteps`` and return the readout membrane potential.
+
+        The output is the *membrane potential* of the spiking output layer, not
+        its spike count. A spike count is a non-differentiable, integer-valued
+        quantity: back-propagating through it gives a gradient that never moves
+        the loss below what quantisation allows, so accuracy stalls at chance
+        even though the loss curve looks like it is learning.
+
+        The membrane potential carries the surrogate gradient from
+        :func:`surrogate_spike` and is the standard rate-code readout for
+        training spiking networks. Spike *activity* is unaffected: it is still
+        recorded by :meth:`step` in ``spike_record``, so every activity metric
+        keeps describing real spikes rather than this readout.
+        """
         flat = inputs.flatten(start_dim=1)
-        counts = torch.zeros(flat.shape[0], self.classes, device=flat.device)
         self.reset_state()
         for _ in range(self.timesteps):
-            counts = counts + self.step(flat)
-        return counts
+            self.step(flat)
+        return self.lif2.membrane
 
 
 class InputEncodedSNN(nn.Module):

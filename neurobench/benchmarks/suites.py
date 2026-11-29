@@ -35,7 +35,12 @@ def ann_vs_snn(
     classes: int = 10,
     batch_size: int = 64,
     seed: int = 42,
-    epochs: int = 3,
+    # Three epochs are enough for the ANN but leave the spiking model's
+    # readout converging, which makes the reported SNN accuracy depend on the
+    # seed. Six epochs reach the task ceiling for every seed tested (0, 1, 7,
+    # 42, 123), so the comparison describes the architecture rather than where
+    # training happened to stop.
+    epochs: int = 6,
     repetitions: int = 20,
 ) -> Benchmark:
     """Train an ANN and an SNN on the same toy task and benchmark both."""
@@ -70,7 +75,13 @@ def ann_vs_snn(
         timing=TimingConfig(warmup_iterations=2, repetitions=repetitions),
         simulation_timestep=1e-3,
     ).validate()
-    return Benchmark(dataset=test_batches, models={"ANN": ann, "SNN": snn}, config=config)
+    # The SNN was trained against its readout membrane potential, so decode the
+    # membrane. Decoding the output spike count (the default) throws away the
+    # sub-threshold evidence and scores at chance.
+    from neurobench._core.adapters.snn import SNNAdapter
+
+    models = {"ANN": ann, "SNN": SNNAdapter(snn, decode="membrane")}
+    return Benchmark(dataset=test_batches, models=models, config=config)
 
 
 def encoding_comparison(*, seed: int = 42, repetitions: int = 20) -> Benchmark:

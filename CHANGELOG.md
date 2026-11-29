@@ -5,6 +5,38 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **SNN readout was not trainable.** `ReferenceSNN.forward` returned
+  accumulated output spike counts, an integer-valued quantity. Training through
+  it cannot move the loss below what quantisation allows: the loss plateaued and
+  accuracy stayed at chance (0.257 on ten classes) however long training ran.
+  `forward` now returns the readout membrane potential, which carries the
+  surrogate gradient. Loss goes `1.12 -> 0.0001` and test accuracy reaches 1.000.
+  Spike activity is unaffected — every activity metric still comes from real
+  recorded spikes.
+- **`decode="membrane"` was declared but unimplemented.** `_MEMBRANE_ATTRS` was
+  dead code, and it omitted `membrane`, the attribute the reference models use.
+  The decode mode is now implemented, checks `membrane` first, and returns the
+  **last** populated membrane so the readout layer wins over hidden layers.
+- **Stepwise inference leaked state between batches.** `_run_stepwise` neither
+  reset membrane state nor ran under `torch.no_grad()`, unlike the monolithic
+  path. Results depended on batch order, and autograd graph construction landed
+  inside the timed region, inflating latency measurements. It now resets before
+  each inference and runs under `no_grad`.
+- **`ann_vs_snn` reported a seed-dependent SNN accuracy.** The suite decoded
+  spike counts for a model trained on its membrane. It now wraps the SNN with
+  `decode="membrane"` and trains for six epochs; SNN accuracy is 1.000 for seeds
+  0, 1, 7, 42 and 123 instead of varying run to run.
+
+### Changed
+
+- `neurobench.plot_all` is exported from the package root and from
+  `neurobench.api`; figure generation no longer requires importing from
+  `neurobench._core.visualization`.
+- `BenchmarkResults.model_names` reads as a list and remains callable, so both
+  `results.model_names` and `results.model_names()` work.
+
 ### Added
 
 - **Integration layer** (`neurobench.integrations`) bridging three sibling
@@ -37,6 +69,9 @@ The project follows [Semantic Versioning](https://semver.org/).
   uses them for totals and recomputes rates/densities, and the energy model
   consumes the same counts.
 
+- **`examples/demo_gallery.py`** — trains the reference models, benchmarks them,
+  and writes a self-contained HTML report with every figure, table and the
+  integration handoff document next to the raw JSON/CSV.
 - **Tests** — 30 new integration tests (contract tests against stand-ins that
   run everywhere, plus real-package tests that skip when a sibling is absent).
   Suite total: 161 without the sibling packages, 164 with all three installed.
