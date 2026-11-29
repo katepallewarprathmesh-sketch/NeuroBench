@@ -74,7 +74,11 @@ class InferenceOutput:
     neuron_count:
         Number of spiking neurons that produced ``spikes``.
     extra:
-        Adapter specific measurements (e.g. per-layer spike counts).
+        Adapter specific measurements (e.g. per-layer spike counts). Keys
+        ``total_spikes``, ``neuron_updates`` and ``synaptic_operations`` are
+        treated as authoritative activity figures when present: adapters for
+        models that count across *all* layers (not only the recorded raster)
+        should set them so the framework does not under-report activity.
     """
 
     logits: np.ndarray

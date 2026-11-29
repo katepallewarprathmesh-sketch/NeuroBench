@@ -43,6 +43,9 @@ from neurobench._core.metrics.memory import (
 from neurobench._core.metrics.ops import count_macs, estimate_fanout
 from neurobench._core.results.aggregation import BenchmarkResults, ModelResult
 
+#: ``InferenceOutput.extra`` keys treated as authoritative activity counts.
+_REPORTED_ACTIVITY_KEYS = ("total_spikes", "neuron_updates", "synaptic_operations")
+
 #: Classification fields kept when the corresponding metric is disabled.
 _CLASSIFICATION_KEYS = {
     "accuracy": ("accuracy",),
@@ -61,6 +64,8 @@ class _Predictions:
     predicted: np.ndarray
     scores: np.ndarray
     spikes: list[np.ndarray] = dataclasses.field(default_factory=list)
+    #: Authoritative activity totals reported by the adapter (all layers).
+    reported: dict[str, float] = dataclasses.field(default_factory=dict)
 
 
 class BenchmarkRunner:
@@ -149,20 +154,10 @@ class BenchmarkRunner:
             errors.append(f"metrics: {exc}")
 
         # ------------------------------------------------------ SNN activity
-        if (
-            adapter.kind == "snn"
-            and self.config.enabled("spike_activity")
-            and predictions is not None
-            and predictions.spikes
-        ):
+        if adapter.kind == "snn" and self.config.enabled("spike_activity") and predictions is not None:
             try:
-                stacked = np.concatenate(predictions.spikes, axis=1)
-                if stacked.size:
-                    activity = compute_activity_metrics(
-                        stacked,
-                        fan_out=estimate_fanout(adapter.model),
-                        timestep=self.config.simulation_timestep,
-                    )
+                activity = self._activity_metrics(adapter, predictions)
+                if activity is not None:
                     result.activity = activity.as_dict()
             except Exception as exc:
                 errors.append(f"activity: {exc}")
@@ -208,6 +203,7 @@ class BenchmarkRunner:
         predicted: list[np.ndarray] = []
         scores: list[np.ndarray] = []
         spikes: list[np.ndarray] = []
+        reported: dict[str, float] = {}
 
         for batch in self.dataset.batches:
             adapter.reset_state()
@@ -219,11 +215,51 @@ class BenchmarkRunner:
             scores.append(_as_score_matrix(output.logits, decoded.shape[0]))
             if output.spikes is not None:
                 spikes.append(np.asarray(output.spikes))
+            for key in _REPORTED_ACTIVITY_KEYS:
+                value = output.extra.get(key)
+                if value is not None:
+                    reported[key] = reported.get(key, 0.0) + float(value)
         return _Predictions(
             labels=np.concatenate(labels) if labels else np.empty(0, dtype=np.int64),
             predicted=np.concatenate(predicted) if predicted else np.empty(0, dtype=np.int64),
             scores=np.concatenate(scores) if scores else np.empty((0, 0)),
             spikes=spikes,
+            reported=reported,
+        )
+
+    def _activity_metrics(self, adapter: ModelAdapter, predictions: _Predictions):
+        """Compute activity, preferring adapter-reported all-layer totals.
+
+        Adapters whose recorded raster covers only part of the network (or that
+        report no raster at all) set ``extra["total_spikes"]``; in that case a
+        synthetic single-timestep tensor of the right shape carries the totals
+        into :func:`compute_activity_metrics`, which rebuilds rates from them.
+        """
+        reported = predictions.reported
+        fan_out = estimate_fanout(adapter.model)
+
+        if predictions.spikes:
+            stacked = np.concatenate(predictions.spikes, axis=1)
+            if stacked.size:
+                return compute_activity_metrics(
+                    stacked,
+                    fan_out=fan_out,
+                    timestep=self.config.simulation_timestep,
+                    reported=reported or None,
+                )
+        if reported.get("total_spikes") is None:
+            return None
+        # No raster available: synthesise a shape that preserves neurons/batch.
+        extra = dict(adapter.metadata.extra)
+        neurons = max(1, int(extra.get("spiking_neurons") or extra.get("neurons") or 1))
+        timesteps = int(extra.get("timesteps") or adapter.timesteps or 1)
+        batch = int(predictions.reported.get("batch") or len(predictions.labels) or 1)
+        synthetic = np.zeros((max(1, timesteps), max(1, batch), neurons), dtype=np.float64)
+        return compute_activity_metrics(
+            synthetic,
+            fan_out=fan_out,
+            timestep=self.config.simulation_timestep,
+            reported=reported,
         )
 
     def _classification_bundle(self, predictions: _Predictions) -> dict[str, Any]:
@@ -287,13 +323,29 @@ class BenchmarkRunner:
         if adapter.kind == "snn":
             adapter.reset_state()
             output = adapter.infer(prepared)
-            if output.spikes is None:
-                raise BenchmarkExecutionError(
-                    "SNN adapter returned no spikes; energy estimation requires recorded activity"
+            reported = {
+                key: output.extra[key]
+                for key in _REPORTED_ACTIVITY_KEYS
+                if output.extra.get(key) is not None
+            }
+            if output.spikes is not None:
+                activity = compute_activity_metrics(
+                    output.spikes,
+                    fan_out=estimate_fanout(adapter.model),
+                    reported=reported or None,
                 )
-            activity = compute_activity_metrics(
-                output.spikes, fan_out=estimate_fanout(adapter.model)
-            )
+            elif reported.get("total_spikes") is not None:
+                # Adapter reports all-layer totals without materialising a raster.
+                activity = compute_activity_metrics(
+                    np.zeros((1, 1, 1), dtype=np.float64),
+                    fan_out=estimate_fanout(adapter.model),
+                    reported=reported,
+                )
+            else:
+                raise BenchmarkExecutionError(
+                    "SNN adapter reported neither spikes nor activity counts; "
+                    "energy estimation requires recorded activity"
+                )
             return estimate_energy(
                 name,
                 kind="snn",

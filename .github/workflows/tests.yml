@@ -55,6 +55,52 @@ jobs:
       - name: Smoke-test the CLI on the reference suite
         run: python -m neurobench.benchmarks --suite ann_vs_snn --output build/smoke
 
+  integrations:
+    name: integration bridges against sibling projects
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install CPU torch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install project
+        run: python -m pip install -e ".[dev]"
+
+      # The sibling projects are separate repositories. They are installed
+      # without failing the job if one is temporarily unavailable: the contract
+      # tests are the gate, and the real-package tests skip when absent. A run
+      # that *did* install them proves the bridges against real contracts.
+      - name: Install sibling projects
+        continue-on-error: true
+        run: |
+          python -m pip install "git+https://github.com/katepallewarprathmesh-sketch/NeuroAudio"
+          python -m pip install "git+https://github.com/katepallewarprathmesh-sketch/sensor2spike"
+          python -m pip install "git+https://github.com/katepallewarprathmesh-sketch/SpikeForge"
+
+      - name: Report which integrations are importable
+        run: |
+          python - <<'PY'
+          from neurobench.integrations import status
+          for name, report in status().items():
+              print(f"{name}: {report.available} {report.version or ''}")
+          PY
+
+      - name: Run integration tests
+        run: python -m pytest tests/test_integrations.py -v
+
+      - name: Run the integration handoff example
+        run: python examples/integration_handoff.py
+
   lint:
     name: static checks
     runs-on: ubuntu-latest
@@ -65,4 +111,4 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: python -m pip install pyflakes
-      - run: python -m pyflakes neurobench
+      - run: python -m pyflakes neurobench tests examples

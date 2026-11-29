@@ -249,6 +249,13 @@ class BenchmarkResults:
             destination.write_text(self.to_csv(), encoding="utf-8")
         else:
             raise SerializationError(f"Unsupported export format {chosen!r}; use 'json' or 'csv'")
+        if self.config.get("integration_handoff"):
+            from neurobench.integrations._bridge import export_handoff
+
+            export_handoff(
+                self,
+                destination.with_name(destination.stem + ".handoff.json"),
+            )
         return destination
 
     def to_csv(self) -> str:

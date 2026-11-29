@@ -3,6 +3,51 @@
 All notable changes to NeuroBench are documented here.
 The project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Integration layer** (`neurobench.integrations`) bridging three sibling
+  projects, with lazy imports and actionable `IntegrationUnavailable` errors.
+  `status()`/`available()` report what is importable; `require()` returns a
+  module or raises with the exact install command.
+- **NeuroAudio adapter** — `NeuroAudioSNNAdapter` and `SpikeEncoderAdapter` plus
+  `build_neuroaudio_benchmark`. Activity is taken from NeuroAudio's authoritative
+  `total_spikes` / `neuron_updates` / `layer_spikes` counters, because
+  `SNNOutput.spike_counts` holds the graded readout current rather than binary
+  spikes. Encoding is inside the latency boundary by default; a binary raster is
+  optional and used only for visualisation.
+- **Sensor2Spike adapters** — `Sensor2SpikeEncoderAdapter` benchmarks an encoder
+  by spike budget, latency, memory and energy; `Sensor2SpikeBackendAdapter`
+  benchmarks a fitted readout behind a fixed encoder. Encoders accept windows
+  shaped `(B, n_samples, n_channels)`, matching the `SpikeTrain` contract.
+- **SpikeForge bridge** — `resource_report` joins IR resource estimates with
+  measured results; `deployability_check` / `require_deployable` turn the
+  compatibility verdict into a CI gate; `profile_comparison` sweeps precision
+  and hardware profiles.
+- **Result bridges** — `to_neuroaudio_record`, `to_neuroaudio_payload`,
+  `merge_into_neuroaudio_export`, `to_sensor2spike_metrics`,
+  `to_spikeforge_attachment` and `attach_to_analysis_report` convert a
+  `BenchmarkResults` into each project's native report shape.
+- **Handoff document** — `BenchmarkConfig(integration_handoff=True)` writes
+  `<name>.handoff.json` next to any export; `handoff_document` and
+  `export_handoff` expose the same conversion directly.
+- **Reported activity** — adapters may supply authoritative all-layer spike
+  counts through `InferenceOutput.extra`; `compute_activity_metrics(reported=...)`
+  uses them for totals and recomputes rates/densities, and the energy model
+  consumes the same counts.
+
+- **Tests** — 30 new integration tests (contract tests against stand-ins that
+  run everywhere, plus real-package tests that skip when a sibling is absent).
+  Suite total: 161 without the sibling packages, 164 with all three installed.
+
+### Changed
+
+- Optional extras `neuroaudio`, `sensor2spike`, `spikeforge` and `integrations`
+  added; `dev` now includes `pyflakes`.
+- `SNNAdapter` docs clarify that `InferenceOutput.spikes` is a binary raster and
+  that partial rasters should not be treated as the full activity budget.
+
 ## [0.1.0] - 2026-11-29
 
 Initial release implementing the benchmarking framework specification.
