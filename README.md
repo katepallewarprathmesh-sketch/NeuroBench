@@ -75,6 +75,38 @@ adapters. Spiking models are detected from their attributes (`step()`,
 `timestep`, surrogate-gradient helpers, recorded spikes); pass
 `neurobench.adapters.wrap(model, kind="snn")` to be explicit.
 
+### Full local demo
+
+```bash
+python examples/demo_gallery.py
+```
+
+Trains the reference models, benchmarks them, and writes `demo_output/`: a
+self-contained `index.html` report, every figure, `results.json`/`results.csv`
+and the integration handoff document. Open the HTML file in a browser — it needs
+no server.
+
+### Readout versus activity
+
+Class scores and spiking activity are separate quantities, and the framework
+keeps them separate:
+
+```python
+from neurobench._core.adapters.snn import SNNAdapter
+
+models = {
+    "ANN": ann,
+    # class scores from the readout membrane potential,
+    # activity from the recorded spikes
+    "SNN": SNNAdapter(snn, decode="membrane"),
+}
+```
+
+A spike **count** is integer-valued; using it as a class score discards the
+sub-threshold evidence the network learned and cannot be trained through. Use
+`decode="rate"` only for models that genuinely decode by counting spikes. See
+[methodology §6](docs/methodology.md) for the full contract.
+
 ### Reference suites
 
 ```bash

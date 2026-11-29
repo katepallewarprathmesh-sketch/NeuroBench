@@ -26,6 +26,7 @@ htmlcov/
 /results/
 /experiments/results/
 /examples/output/
+/demo_output/
 *.png
 *.svg
 # curated figures committed for the README

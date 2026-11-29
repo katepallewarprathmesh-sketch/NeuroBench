@@ -11,13 +11,14 @@ __all__ = [
     "BenchmarkConfig",
     "BenchmarkResults",
     "ModelAdapter",
+    "plot_all",
     "__version__",
 ]
 
 
 def __getattr__(name: str):
     """Defer the public API import to avoid circular imports at package load."""
-    if name in {"Benchmark", "BenchmarkConfig", "BenchmarkResults"}:
+    if name in {"Benchmark", "BenchmarkConfig", "BenchmarkResults", "plot_all"}:
         from neurobench import api as _api
 
         value = getattr(_api, name)

@@ -123,6 +123,13 @@ class ModelResult:
         )
 
 
+class _ModelNames(list):
+    """List of model names that is also callable, for ``model_names()`` compat."""
+
+    def __call__(self) -> list[str]:
+        return list(self)
+
+
 @dataclasses.dataclass
 class BenchmarkResults:
     """Aggregated results of one benchmark run across all models."""
@@ -150,8 +157,14 @@ class BenchmarkResults:
     def __len__(self) -> int:
         return len(self.models)
 
-    def model_names(self) -> list[str]:
-        return list(self.models)
+    @property
+    def model_names(self) -> _ModelNames:
+        """Model names in insertion order.
+
+        Reads as a list (``results.model_names``) and also remains callable
+        (``results.model_names()``) so existing code keeps working.
+        """
+        return _ModelNames(self.models)
 
     # ------------------------------------------------------------- compare
     def compare(
