@@ -34,7 +34,15 @@ dependencies = [
 
 [project.optional-dependencies]
 viz = ["matplotlib>=3.6"]
-dev = ["pytest>=7.4", "matplotlib>=3.6"]
+neuroaudio = ["neuroaudio @ git+https://github.com/katepallewarprathmesh-sketch/NeuroAudio"]
+sensor2spike = ["sensor2spike @ git+https://github.com/katepallewarprathmesh-sketch/sensor2spike"]
+spikeforge = ["spikeforge @ git+https://github.com/katepallewarprathmesh-sketch/SpikeForge"]
+integrations = [
+    "neuroaudio @ git+https://github.com/katepallewarprathmesh-sketch/NeuroAudio",
+    "sensor2spike @ git+https://github.com/katepallewarprathmesh-sketch/sensor2spike",
+    "spikeforge @ git+https://github.com/katepallewarprathmesh-sketch/SpikeForge",
+]
+dev = ["pytest>=7.4", "matplotlib>=3.6", "pyflakes>=3.0"]
 
 [project.urls]
 Homepage = "https://github.com/katepallewarprathmesh-sketch/NeuroBench"

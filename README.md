@@ -164,7 +164,8 @@ neurobench/
     results/             aggregation, comparison, export, Pareto analysis
     visualization/       comparison plots and Pareto diagrams
   benchmarks/            reference ANN/SNN models and named suites
-examples/                quickstart, custom adapter, energy report
+  integrations/          lazy bridges to NeuroAudio, Sensor2Spike and SpikeForge
+examples/                quickstart, custom adapter, energy report, integrations
 experiments/             run-all driver and reproducibility check
 tests/                   unit, integration and regression tests
 ```
@@ -261,8 +262,10 @@ python -m pytest tests -q
 Coverage includes hand-derived metric values, synthetic spike trains, adapter
 behaviour for step/raster/recorded-spike models, configuration validation,
 result round-trips, Pareto logic, plot generation, full ANN/SNN/mixed runs and
-seed-level reproducibility. CI runs the suite on Python 3.10–3.12 with a CLI
-smoke test.
+seed-level reproducibility. The integration contract tests run everywhere;
+tests that need a real sibling project skip when it is not installed
+(161 tests without them, 164 with all three). CI runs the suite on Python
+3.10–3.12 with a CLI smoke test.
 
 ---
 
@@ -272,6 +275,36 @@ NeuroBench does not claim physical power measurements without hardware, does
 not predict performance on commercial neuromorphic processors, does not replace
 vendor profiling tools, and does not guarantee identical computational
 workloads across fundamentally different architectures.
+
+---
+
+## Integrations
+
+NeuroBench is the measurement layer for three sibling projects. Each bridge
+imports its dependency lazily, raises an actionable `IntegrationUnavailable`
+when it is missing, and converts results into the other project's report
+format — so `import neurobench` never requires any of them.
+
+| Project | Adapter | What you get |
+| --- | --- | --- |
+| [NeuroAudio](https://github.com/katepallewarprathmesh-sketch/NeuroAudio) | `NeuroAudioSNNAdapter`, `SpikeEncoderAdapter` | Seeded ANN-vs-SNN audio comparison with the encoder inside the latency boundary; all-layer spike attribution |
+| [Sensor2Spike](https://github.com/katepallewarprathmesh-sketch/sensor2spike) | `Sensor2SpikeEncoderAdapter`, `Sensor2SpikeBackendAdapter` | Encoder comparison by spike budget and latency; readout-backend comparison |
+| [SpikeForge](https://github.com/katepallewarprathmesh-sketch/SpikeForge) | `resource_report`, `deployability_check` | IR resource estimates joined to measured performance; deployability as a CI gate |
+
+```python
+from neurobench import BenchmarkConfig
+from neurobench.integrations import status
+
+status()   # {'neuroaudio': IntegrationStatus(available=True, ...), ...}
+
+results = Benchmark(
+    dataset, models,
+    BenchmarkConfig(experiment="sweep", integration_handoff=True),
+).run()
+results.export("out.json")   # also writes out.handoff.json
+```
+
+See [docs/integrations.md](docs/integrations.md) for the full guide.
 
 ---
 
@@ -289,11 +322,11 @@ workloads across fundamentally different architectures.
 | 8 | Energy estimation | done |
 | 9 | Result aggregation and export | done |
 | 10 | Visualisation and Pareto analysis | done |
-| 11 | NeuroAudio integration | next |
+| 11 | NeuroAudio, Sensor2Spike and SpikeForge integrations | done |
 | 12 | Reproducibility validation | done (see `experiments/reproduce.py`) |
 
-Planned after phase 11: Sensor2Spike and SpikeForge adapters, hardware-specific
-energy adapters, distributed experiment sweeps.
+Planned next: hardware-specific energy adapters, distributed experiment sweeps,
+a regression database of golden outputs.
 
 See [ROADMAP.md](ROADMAP.md) for details.
 

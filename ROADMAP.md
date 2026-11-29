@@ -73,12 +73,19 @@ hand-validated tests and the public API remains unchanged.
 - [x] Pareto frontiers for accuracy vs latency and accuracy vs estimated energy
 - [x] `plot_all` for report generation
 
-## Phase 11 — NeuroAudio integration 🚧 (next)
+## Phase 11 — Sibling project integrations ✅
 
-- [ ] Dataset adapter for the NeuroAudio audio classification pipeline
-- [ ] Audio-specific preprocessing timing boundary
-- [ ] Spike encoder comparison (rate, latency, delta) via `benchmarks/`
-- [ ] Integration test on a fixed audio fixture
+- [x] Lazy dependency layer with actionable `IntegrationUnavailable` errors
+- [x] NeuroAudio: ANN/SNN adapters, encoder-only adapter, all-layer spike
+      attribution, encoder-inside-latency boundary
+- [x] Sensor2Spike: encoder comparison and readout-backend adapters over the
+      real `SpikeEncoder`/`SNNBackend` contracts
+- [x] SpikeForge: resource reports joined to measurements, deployability gate
+      for CI
+- [x] Result bridges back into each project's native report format
+- [x] Portable handoff document emitted alongside exports
+- [x] Contract tests with stand-ins plus real-package tests that skip when the
+      sibling is absent
 
 ## Phase 12 — Reproducibility validation ✅
 
@@ -91,7 +98,6 @@ hand-validated tests and the public API remains unchanged.
 
 ## Post-1.0 backlog
 
-- Sensor2Spike and SpikeForge adapters
 - Hardware-specific energy adapters replacing model-based estimates
 - Distributed sweeps over encoders, neuron models, network sizes and precisions
 - Regression database of golden benchmark outputs for CI

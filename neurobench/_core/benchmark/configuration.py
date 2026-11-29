@@ -110,6 +110,11 @@ class BenchmarkConfig:
     simulation_timestep: float | None = None
     timing: TimingConfig = dataclasses.field(default_factory=TimingConfig)
     energy_profile: str | None = "lif_cpu_reference"
+    #: Emit a portable handoff document (readable by NeuroAudio, Sensor2Spike
+    #: and SpikeForge) next to any export when it drives a benchmark.
+    integration_handoff: bool = False
+    #: Which integrations the handoff document targets.
+    integrations: tuple[str, ...] = ("neuroaudio", "sensor2spike", "spikeforge")
     metrics: tuple[str, ...] = DEFAULT_METRICS
     notes: str = ""
 
