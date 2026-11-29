@@ -1,0 +1,37 @@
+# Byte-compiled / cached files
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+
+# Build artifacts
+/build/
+/dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Generated benchmark outputs
+# NOTE: patterns are anchored to the repository root; an unanchored
+# "results/" would also hide the neurobench/_core/results/ package.
+/results/
+/experiments/results/
+/examples/output/
+*.png
+*.svg
+# curated figures committed for the README
+!docs/assets/*.png
+
+# Editors and OS files
+.idea/
+.vscode/
+.DS_Store

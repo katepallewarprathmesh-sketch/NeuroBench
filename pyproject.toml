@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neurobench"
+version = "0.1.0"
+description = "A reusable benchmarking framework for comparing artificial and spiking neural networks."
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Prathmesh Katepallewar" }]
+requires-python = ">=3.10"
+keywords = [
+    "benchmarking",
+    "neuromorphic",
+    "spiking-neural-networks",
+    "pytorch",
+    "energy-estimation",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "numpy>=1.24",
+    "torch>=2.0",
+]
+
+[project.optional-dependencies]
+viz = ["matplotlib>=3.6"]
+dev = ["pytest>=7.4", "matplotlib>=3.6"]
+
+[project.urls]
+Homepage = "https://github.com/katepallewarprathmesh-sketch/NeuroBench"
+Repository = "https://github.com/katepallewarprathmesh-sketch/NeuroBench"
+
+[tool.setuptools.packages.find]
+include = ["neurobench*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
