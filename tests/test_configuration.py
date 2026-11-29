@@ -81,6 +81,15 @@ def test_save_and_load(tmp_path: Path):
     assert loaded.seed == 11
 
 
+def test_unsupported_precision_is_rejected():
+    with pytest.raises(ConfigurationError):
+        BenchmarkConfig(precision="float8").validate()
+
+
+def test_precision_none_uses_profile_reference():
+    assert BenchmarkConfig.from_defaults().precision is None
+
+
 def test_load_missing_file_raises(tmp_path: Path):
     with pytest.raises(ConfigurationError):
         BenchmarkConfig.load(tmp_path / "missing.json")

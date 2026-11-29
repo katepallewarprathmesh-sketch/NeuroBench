@@ -213,14 +213,3 @@ class BenchmarkConfig:
             self.metrics = tuple(self.metrics)
         if isinstance(self.input_shape, list):
             self.input_shape = tuple(self.input_shape)
-        # Common design-study mistake: scaling arithmetic cost twice because the
-        # profile precision was not changed alongside the study precision.
-        if self.precision == self.energy_profile and self.precision is not None:
-            import warnings
-
-            warnings.warn(
-                f"precision and energy_profile are both {self.precision!r}: costs will be "
-                "scaled by that precision twice. Leave precision=None to use the profile "
-                "reference precision, or set a precision different from the profile name.",
-                stacklevel=2,
-            )

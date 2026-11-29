@@ -100,7 +100,8 @@ def test_estimate_energy_dispatch():
 def test_estimates_carry_disclaimer():
     estimate = estimate_ann_energy("a", mac_operations=5, parameter_bytes=0)
     assert estimate.disclaimer == DISCLAIMER
-    assert "not a measured" in estimate.disclaimer.replace("not measurements", "not a measured")
+    assert "model-based estimates" in estimate.disclaimer
+    assert "not measurements of physical processor energy" in estimate.disclaimer
 
 
 def test_resolve_profile_from_name_and_mapping():

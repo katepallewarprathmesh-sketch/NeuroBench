@@ -36,9 +36,15 @@ Initial release implementing the benchmarking framework specification.
   runnable via `python -m neurobench.benchmarks`.
 - **Experiments** — `experiments/run_all.py` for consolidated reports and
   `experiments/reproduce.py` for the reproducibility acceptance check.
-- **Tests** — 115 unit, integration and regression tests with hand-derived
+- **Tests** — 134 unit, integration and regression tests with hand-derived
   expected values.
 - **CI** — pytest matrix on Python 3.10–3.12 with a CLI smoke test.
+
+### Fixed
+
+- Anchored generated-output ignore rules to the repository root so the
+  `neurobench/_core/results/` package is tracked in version control.
+- Added the missing `neurobench/_core/benchmark/__init__.py` package initialiser.
 
 ### Notes
 
