@@ -5,8 +5,8 @@ __pycache__/
 .eggs/
 
 # Build artifacts
-build/
-dist/
+/build/
+/dist/
 
 # Virtual environments
 .venv/
@@ -20,12 +20,15 @@ env/
 .coverage
 htmlcov/
 
-# Generated benchmark outputs (keep curated figures in docs/assets)
-results/
-experiments/results/
-examples/output/
+# Generated benchmark outputs
+# NOTE: patterns are anchored to the repository root; an unanchored
+# "results/" would also hide the neurobench/_core/results/ package.
+/results/
+/experiments/results/
+/examples/output/
 *.png
 *.svg
+# curated figures committed for the README
 !docs/assets/*.png
 
 # Editors and OS files
